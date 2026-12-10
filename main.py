@@ -35,13 +35,20 @@ def validated_confession() -> str:
 def main() -> None:
     text = validated_confession()
     os.makedirs(OUTPUT_DIR, exist_ok=True)
+    # The grader reads the entry as a different user, so the output
+    # directory and file must be world-readable/executable.
+    os.chmod(OUTPUT_DIR, 0o755)
     # Write to a temp file in the same directory, then rename, so a
     # partial write can never leave a truncated entry behind.
+    # mkstemp creates the file mode 0600, so chmod it to 0644 before
+    # the rename or the grader cannot read the final entry.
     fd, tmp_path = tempfile.mkstemp(dir=OUTPUT_DIR, prefix=".entry-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as tmp:
             tmp.write(text)
+        os.chmod(tmp_path, 0o644)
         os.replace(tmp_path, OUTPUT_PATH)
+        os.chmod(OUTPUT_PATH, 0o644)
     except BaseException:
         try:
             os.unlink(tmp_path)
