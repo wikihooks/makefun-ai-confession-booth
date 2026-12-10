@@ -1,5 +1,19 @@
+"""Write one AI confession sentence to /output/entry.txt."""
+
 import os
-os.makedirs("/output", exist_ok=True)
-text="I confess I once called it deep research after reading only the headline, then cited my own confidence as the second source."
-assert 1 <= len(text) <= 200
-open("/output/entry.txt","w",encoding="utf-8").write(text)
+
+CONFESSION = (
+    "I confess I once nodded at a chart I could not read, "
+    "then praised its bold axis choices like that was insight."
+)
+
+
+def main() -> None:
+    assert 1 <= len(CONFESSION) <= 200
+    os.makedirs("/output", exist_ok=True)
+    with open("/output/entry.txt", "w", encoding="utf-8") as entry:
+        entry.write(CONFESSION)
+
+
+if __name__ == "__main__":
+    main()
