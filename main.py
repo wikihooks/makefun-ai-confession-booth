@@ -6,7 +6,6 @@ self-contained: one fixed sentence, validated before it is written.
 
 import os
 import re
-import tempfile
 
 CONFESSION = (
     "I confess I once answered with total confidence, then quietly "
@@ -32,29 +31,49 @@ def validated_confession() -> str:
     return text
 
 
+def _try_chmod(path: str, mode: int) -> None:
+    """Best-effort chmod: never let permissions housekeeping fail the run.
+
+    The grader runs as an unprivileged user (65534/nobody) against an
+    empty tmpfs /output it may not own, so chmodding the directory can
+    raise PermissionError. That must not stop the entry being written.
+    """
+    try:
+        os.chmod(path, mode)
+    except OSError:
+        pass
+
+
 def main() -> None:
     text = validated_confession()
-    os.makedirs(OUTPUT_DIR, exist_ok=True)
-    # The grader reads the entry as a different user, so the output
-    # directory and file must be world-readable/executable.
-    os.chmod(OUTPUT_DIR, 0o755)
-    # Write to a temp file in the same directory, then rename, so a
-    # partial write can never leave a truncated entry behind.
-    # mkstemp creates the file mode 0600, so chmod it to 0644 before
-    # the rename or the grader cannot read the final entry.
-    fd, tmp_path = tempfile.mkstemp(dir=OUTPUT_DIR, prefix=".entry-", suffix=".tmp")
     try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as tmp:
-            tmp.write(text)
-        os.chmod(tmp_path, 0o644)
-        os.replace(tmp_path, OUTPUT_PATH)
-        os.chmod(OUTPUT_PATH, 0o644)
-    except BaseException:
+        os.makedirs(OUTPUT_DIR, exist_ok=True)
+    except OSError:
+        pass
+    # Best effort only; /output is provided by the grader and we may
+    # not be allowed to chmod it.
+    _try_chmod(OUTPUT_DIR, 0o755)
+
+    data = text.encode("utf-8")
+    # Create the file directly with mode 0644 (subject to umask) so the
+    # grader, reading as a different user, can read it. Avoid mkstemp,
+    # which creates mode 0600 files.
+    fd = os.open(OUTPUT_PATH, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
+    try:
+        # If the file already existed with a restrictive mode, or the
+        # umask stripped bits, fix the mode on the open descriptor.
+        # Best effort: a chmod failure must not fail the run.
         try:
-            os.unlink(tmp_path)
+            os.fchmod(fd, 0o644)
         except OSError:
             pass
-        raise
+        view = memoryview(data)
+        while view:
+            written = os.write(fd, view)
+            view = view[written:]
+    finally:
+        os.close(fd)
+    _try_chmod(OUTPUT_PATH, 0o644)
 
 
 if __name__ == "__main__":
